@@ -1,29 +1,24 @@
 import { NextResponse } from 'next/server';
 import * as xlsx from 'xlsx';
-import fs from 'fs';
-import path from 'path';
+import { kv } from '@vercel/kv';
 
-const DATA_FILE = path.join(process.cwd(), 'data.json');
-
-// Initialize data file if it doesn't exist
-if (!fs.existsSync(DATA_FILE)) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify({
-    totalReach: 0,
-    totalImpressions: 0,
-    totalInteractions: 0,
-    totalFoundersReached: 0,
-    totalVCsReached: 0,
-    uploadsCount: 0
-  }, null, 2));
-}
-
-function getDatabase() {
-  const data = fs.readFileSync(DATA_FILE, 'utf-8');
-  return JSON.parse(data);
-}
-
-function saveDatabase(data: any) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
+async function getDatabase() {
+  // We use a hash in Redis to store all metrics
+  let data = await kv.hgetall('dashboard_metrics');
+  
+  if (!data || Object.keys(data).length === 0) {
+    const initialData = {
+      totalReach: 0,
+      totalImpressions: 0,
+      totalInteractions: 0,
+      totalFoundersReached: 0,
+      totalVCsReached: 0,
+      uploadsCount: 0
+    };
+    await kv.hset('dashboard_metrics', initialData);
+    return initialData;
+  }
+  return data;
 }
 
 export async function POST(request: Request) {
@@ -38,11 +33,9 @@ export async function POST(request: Request) {
     const buffer = Buffer.from(await file.arrayBuffer());
     const workbook = xlsx.read(buffer, { type: 'buffer' });
     
-    // Usually the first sheet contains the post analytics
     const firstSheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[firstSheetName];
     
-    // Parse to JSON (array of arrays to handle unstructured rows)
     const rawData = xlsx.utils.sheet_to_json(worksheet, { header: 1 }) as any[][];
     
     let impressions = 0;
@@ -52,7 +45,6 @@ export async function POST(request: Request) {
     let foundersPercent = 0;
     let vcsPercent = 0;
 
-    // Parse the unstructured format
     for (const row of rawData) {
       if (!row || row.length === 0) continue;
       const key = String(row[0]).trim();
@@ -61,7 +53,6 @@ export async function POST(request: Request) {
       if (key === 'Members reached' || key === 'Reach') reach = Number(row[1]) || 0;
       if (key === 'Social engagements' || key === 'Interactions') interactions = Number(row[1]) || 0;
       
-      // Demographics parsing
       if (key === 'Job title') {
         const title = String(row[1]).trim().toLowerCase();
         const percentStr = String(row[2]).replace('%', '').replace('<', '').trim();
@@ -86,18 +77,22 @@ export async function POST(request: Request) {
     const foundersReached = Math.round(reach * foundersPercent);
     const vcsReached = Math.round(reach * vcsPercent);
 
-    // Update database
-    const db = getDatabase();
-    db.totalReach += reach;
-    db.totalImpressions += impressions;
-    db.totalInteractions += interactions;
-    db.totalFoundersReached += foundersReached;
-    db.totalVCsReached += vcsReached;
-    db.uploadsCount += 1;
-    
-    saveDatabase(db);
+    // Initialize if empty
+    await getDatabase();
 
-    return NextResponse.json(db);
+    // Increment metrics atomically in Redis to prevent race conditions from concurrent uploads
+    await Promise.all([
+      kv.hincrby('dashboard_metrics', 'totalReach', reach),
+      kv.hincrby('dashboard_metrics', 'totalImpressions', impressions),
+      kv.hincrby('dashboard_metrics', 'totalInteractions', interactions),
+      kv.hincrby('dashboard_metrics', 'totalFoundersReached', foundersReached),
+      kv.hincrby('dashboard_metrics', 'totalVCsReached', vcsReached),
+      kv.hincrby('dashboard_metrics', 'uploadsCount', 1)
+    ]);
+
+    // Return the updated data
+    const updatedData = await getDatabase();
+    return NextResponse.json(updatedData);
     
   } catch (error: any) {
     console.error("Upload error:", error);
@@ -106,5 +101,19 @@ export async function POST(request: Request) {
 }
 
 export async function GET() {
-  return NextResponse.json(getDatabase());
+  try {
+    const data = await getDatabase();
+    return NextResponse.json(data);
+  } catch (error: any) {
+    console.error("GET error:", error);
+    // If KV is not configured yet (e.g., local dev without env vars), return zeroes to prevent crash
+    return NextResponse.json({
+      totalReach: 0,
+      totalImpressions: 0,
+      totalInteractions: 0,
+      totalFoundersReached: 0,
+      totalVCsReached: 0,
+      uploadsCount: 0
+    });
+  }
 }
