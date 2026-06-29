@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
 import * as xlsx from 'xlsx';
-import { kv } from '@vercel/kv';
+import { Redis } from '@upstash/redis';
+
+// Initialize Upstash Redis client from environment variables
+const redis = Redis.fromEnv();
 
 async function getDatabase() {
   // We use a hash in Redis to store all metrics
-  let data = await kv.hgetall('dashboard_metrics');
+  let data = await redis.hgetall('dashboard_metrics');
   
   if (!data || Object.keys(data).length === 0) {
     const initialData = {
@@ -15,7 +18,7 @@ async function getDatabase() {
       totalVCsReached: 0,
       uploadsCount: 0
     };
-    await kv.hset('dashboard_metrics', initialData);
+    await redis.hset('dashboard_metrics', initialData);
     return initialData;
   }
   return data;
@@ -82,12 +85,12 @@ export async function POST(request: Request) {
 
     // Increment metrics atomically in Redis to prevent race conditions from concurrent uploads
     await Promise.all([
-      kv.hincrby('dashboard_metrics', 'totalReach', reach),
-      kv.hincrby('dashboard_metrics', 'totalImpressions', impressions),
-      kv.hincrby('dashboard_metrics', 'totalInteractions', interactions),
-      kv.hincrby('dashboard_metrics', 'totalFoundersReached', foundersReached),
-      kv.hincrby('dashboard_metrics', 'totalVCsReached', vcsReached),
-      kv.hincrby('dashboard_metrics', 'uploadsCount', 1)
+      redis.hincrby('dashboard_metrics', 'totalReach', reach),
+      redis.hincrby('dashboard_metrics', 'totalImpressions', impressions),
+      redis.hincrby('dashboard_metrics', 'totalInteractions', interactions),
+      redis.hincrby('dashboard_metrics', 'totalFoundersReached', foundersReached),
+      redis.hincrby('dashboard_metrics', 'totalVCsReached', vcsReached),
+      redis.hincrby('dashboard_metrics', 'uploadsCount', 1)
     ]);
 
     // Return the updated data
