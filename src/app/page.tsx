@@ -1,66 +1,183 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
+
+import React, { useState, useEffect, useRef } from 'react';
+import { UploadCloud, Users, BarChart3, Eye, HeartHandshake, Briefcase } from 'lucide-react';
+
+interface DashboardData {
+  totalReach: number;
+  totalImpressions: number;
+  totalInteractions: number;
+  totalFoundersReached: number;
+  totalVCsReached: number;
+  uploadsCount: number;
+}
 
 export default function Home() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const fetchDashboardData = async () => {
+    try {
+      const res = await fetch('/api/upload');
+      if (res.ok) {
+        const json = await res.json();
+        setData(json);
+      }
+    } catch (e) {
+      console.error("Failed to fetch data:", e);
+    }
+  };
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, []);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const file = e.dataTransfer.files[0];
+      await uploadFile(file);
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      const file = e.target.files[0];
+      await uploadFile(file);
+    }
+  };
+
+  const uploadFile = async (file: File) => {
+    if (!file.name.endsWith('.xlsx')) {
+      alert("Please upload a standard LinkedIn Analytics .xlsx file");
+      return;
+    }
+    
+    setIsUploading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      if (res.ok) {
+        const updatedData = await res.json();
+        setData(updatedData);
+      } else {
+        alert("Error parsing file.");
+      }
+    } catch (e) {
+      console.error(e);
+      alert("Failed to upload.");
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const formatNumber = (num: number) => {
+    if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+    if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+    return num.toString();
+  };
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="container">
+      <header className="header">
+        <h1>Retreat Impact</h1>
+        <p>Live insights and analytics from the founders' retreat LinkedIn campaign.</p>
+      </header>
+
+      <div className="dashboard-grid">
+        <MetricCard 
+          title="Total Reach" 
+          value={data ? formatNumber(data.totalReach) : '0'} 
+          icon={<Users className="metric-icon" color="#3b82f6" />} 
         />
-        <div className={styles.intro}>
-          <h1>To get started, edit the page.tsx file.</h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+        <MetricCard 
+          title="Impressions" 
+          value={data ? formatNumber(data.totalImpressions) : '0'} 
+          icon={<Eye className="metric-icon" color="#8b5cf6" />} 
+        />
+        <MetricCard 
+          title="Interactions" 
+          value={data ? formatNumber(data.totalInteractions) : '0'} 
+          icon={<HeartHandshake className="metric-icon" color="#ec4899" />} 
+        />
+        <MetricCard 
+          title="Founders Reached" 
+          value={data ? formatNumber(data.totalFoundersReached) : '0'} 
+          icon={<Briefcase className="metric-icon" color="#10b981" />} 
+        />
+        <MetricCard 
+          title="VCs Reached" 
+          value={data ? formatNumber(data.totalVCsReached) : '0'} 
+          icon={<BarChart3 className="metric-icon" color="#f59e0b" />} 
+        />
+      </div>
+
+      <div 
+        className={`upload-section ${isDragging ? 'drag-active' : ''}`}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        onClick={() => !isUploading && fileInputRef.current?.click()}
+      >
+        {isUploading ? (
+          <div>
+            <div className="loading-spinner"></div>
+            <div className="upload-text">Crunching numbers...</div>
+          </div>
+        ) : (
+          <div>
+            <UploadCloud className="upload-icon" />
+            <div className="upload-text">Upload your LinkedIn Analytics .xlsx</div>
+            <div className="upload-subtext">Drag and drop or click to browse files</div>
+          </div>
+        )}
+        <input 
+          type="file" 
+          className="hidden-input" 
+          accept=".xlsx"
+          ref={fileInputRef}
+          onChange={handleFileChange}
+        />
+      </div>
+
+      {data && data.uploadsCount > 0 && (
+        <div className="stats-footer">
+          Data aggregated from {data.uploadsCount} participant upload{data.uploadsCount !== 1 ? 's' : ''}.
         </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      )}
+    </div>
+  );
+}
+
+function MetricCard({ title, value, icon }: { title: string, value: string, icon: React.ReactNode }) {
+  return (
+    <div className="metric-card">
+      <div className="metric-header">
+        <div className="metric-icon-wrapper">
+          {icon}
         </div>
-      </main>
+        <div className="metric-title">{title}</div>
+      </div>
+      <div className="metric-value">{value}</div>
     </div>
   );
 }
