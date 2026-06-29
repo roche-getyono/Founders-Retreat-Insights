@@ -98,79 +98,96 @@ export default function Home() {
 
   return (
     <div className="container">
-      <header className="header">
-        <h1>Retreat Impact</h1>
-        <p>Live insights and analytics from the founders' retreat LinkedIn campaign.</p>
-      </header>
+      <div className="dashboard-layout">
+        
+        {/* Left Side: Header & Upload */}
+        <div className="left-panel">
+          <header className="header">
+            <div className="badge">LIVE DASHBOARD</div>
+            <h1>Retreat Impact</h1>
+            <p>Aggregate insights and analytics from the founders' retreat LinkedIn campaign.</p>
+          </header>
 
-      <div className="dashboard-grid">
-        <MetricCard 
-          title="Total Reach" 
-          value={data ? formatNumber(data.totalReach) : '0'} 
-          icon={<Users className="metric-icon" color="#3b82f6" />} 
-        />
-        <MetricCard 
-          title="Impressions" 
-          value={data ? formatNumber(data.totalImpressions) : '0'} 
-          icon={<Eye className="metric-icon" color="#8b5cf6" />} 
-        />
-        <MetricCard 
-          title="Interactions" 
-          value={data ? formatNumber(data.totalInteractions) : '0'} 
-          icon={<HeartHandshake className="metric-icon" color="#ec4899" />} 
-        />
-        <MetricCard 
-          title="Founders Reached" 
-          value={data ? formatNumber(data.totalFoundersReached) : '0'} 
-          icon={<Briefcase className="metric-icon" color="#10b981" />} 
-        />
-        <MetricCard 
-          title="VCs Reached" 
-          value={data ? formatNumber(data.totalVCsReached) : '0'} 
-          icon={<BarChart3 className="metric-icon" color="#f59e0b" />} 
-        />
-      </div>
-
-      <div 
-        className={`upload-section ${isDragging ? 'drag-active' : ''}`}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        onClick={() => !isUploading && fileInputRef.current?.click()}
-      >
-        {isUploading ? (
-          <div>
-            <div className="loading-spinner"></div>
-            <div className="upload-text">Crunching numbers...</div>
+          <div 
+            className={`upload-section ${isDragging ? 'drag-active' : ''}`}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            onClick={() => !isUploading && fileInputRef.current?.click()}
+          >
+            {isUploading ? (
+              <div className="upload-content">
+                <div className="loading-spinner"></div>
+                <div className="upload-text">Crunching numbers...</div>
+              </div>
+            ) : (
+              <div className="upload-content">
+                <UploadCloud className="upload-icon" />
+                <div className="upload-text">Upload .xlsx Analytics</div>
+                <div className="upload-subtext">Drag & drop your LinkedIn export</div>
+              </div>
+            )}
+            <input 
+              type="file" 
+              className="hidden-input" 
+              accept=".xlsx"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+            />
           </div>
-        ) : (
-          <div>
-            <UploadCloud className="upload-icon" />
-            <div className="upload-text">Upload your LinkedIn Analytics .xlsx</div>
-            <div className="upload-subtext">Drag and drop or click to browse files</div>
-          </div>
-        )}
-        <input 
-          type="file" 
-          className="hidden-input" 
-          accept=".xlsx"
-          ref={fileInputRef}
-          onChange={handleFileChange}
-        />
-      </div>
 
-      {data && data.uploadsCount > 0 && (
-        <div className="stats-footer">
-          Data aggregated from {data.uploadsCount} participant upload{data.uploadsCount !== 1 ? 's' : ''}.
+          {data && data.uploadsCount > 0 && (
+            <div className="stats-footer">
+              <span className="pulse-dot"></span>
+              Data aggregated from {data.uploadsCount} upload{data.uploadsCount !== 1 ? 's' : ''}.
+            </div>
+          )}
         </div>
-      )}
+
+        {/* Right Side: Metrics Grid */}
+        <div className="right-panel">
+          <div className="dashboard-grid">
+            <MetricCard 
+              title="Total Reach" 
+              value={data ? formatNumber(data.totalReach) : '0'} 
+              icon={<Users className="metric-icon" color="#3b82f6" />} 
+              gradient="blue-gradient"
+            />
+            <MetricCard 
+              title="Impressions" 
+              value={data ? formatNumber(data.totalImpressions) : '0'} 
+              icon={<Eye className="metric-icon" color="#8b5cf6" />} 
+              gradient="purple-gradient"
+            />
+            <MetricCard 
+              title="Interactions" 
+              value={data ? formatNumber(data.totalInteractions) : '0'} 
+              icon={<HeartHandshake className="metric-icon" color="#ec4899" />} 
+              gradient="pink-gradient"
+            />
+            <MetricCard 
+              title="Founders Reached" 
+              value={data ? formatNumber(data.totalFoundersReached) : '0'} 
+              icon={<Briefcase className="metric-icon" color="#10b981" />} 
+              gradient="green-gradient"
+            />
+            <MetricCard 
+              title="VCs Reached" 
+              value={data ? formatNumber(data.totalVCsReached) : '0'} 
+              icon={<BarChart3 className="metric-icon" color="#f59e0b" />} 
+              gradient="yellow-gradient"
+            />
+          </div>
+        </div>
+
+      </div>
     </div>
   );
 }
 
-function MetricCard({ title, value, icon }: { title: string, value: string, icon: React.ReactNode }) {
+function MetricCard({ title, value, icon, gradient }: { title: string, value: string, icon: React.ReactNode, gradient: string }) {
   return (
-    <div className="metric-card">
+    <div className={`metric-card ${gradient}`}>
       <div className="metric-header">
         <div className="metric-icon-wrapper">
           {icon}
